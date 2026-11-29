@@ -1,17 +1,17 @@
 package com.kairovisuals.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.text.Text;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import org.lwjgl.glfw.GLFW;
 
 public class KairoVisualsClient implements ClientModInitializer {
@@ -21,30 +21,30 @@ public class KairoVisualsClient implements ClientModInitializer {
     public static boolean targetHudEnabled = true;
     public static boolean fullBrightEnabled = true;
 
-    private static KeyBinding guiKey;
+    private static KeyMapping guiKey;
     private static LivingEntity lastTarget = null;
     private static long lastHitTime = 0;
 
     @Override
     public void onInitializeClient() {
-        guiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        guiKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "Открыть KairoVisuals GUI",
-                InputUtil.Type.KEYSYM,
+                InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
                 "KairoVisuals"
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (guiKey.wasPressed()) {
+            if (guiKey.consumeClick()) {
                 client.setScreen(new KairoClickGui());
             }
             if (client.player != null) {
                 if (fullBrightEnabled) {
-                    client.options.getGamma().setValue(16.0);
-                } else if (client.options.getGamma().getValue() > 1.0) {
-                    client.options.getGamma().setValue(1.0);
+                    client.options.gamma().set(16.0);
+                } else if (client.options.gamma().get() > 1.0) {
+                    client.options.gamma().set(1.0);
                 }
-                if (client.targetedEntity instanceof LivingEntity living && client.options.attackKey.isPressed()) {
+                if (client.crosshairPickEntity instanceof LivingEntity living && client.options.keyAttack.isDown()) {
                     lastTarget = living;
                     lastHitTime = System.currentTimeMillis();
                 }
@@ -54,88 +54,88 @@ public class KairoVisualsClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(this::onHudRender);
     }
 
-    private void onHudRender(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.options.hudHidden) return;
+    private void onHudRender(GuiGraphics graphics, DeltaTracker deltaTracker) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.options.hideGui) return;
 
         // 1. WATERMARK HUD
         if (watermarkEnabled) {
             String title = "⚡ KAIRO VISUALS 1.0";
-            String stats = "FPS: " + client.getCurrentFps() + " | XYZ: " + (int)client.player.getX() + ", " + (int)client.player.getY() + ", " + (int)client.player.getZ();
-            int w = Math.max(client.textRenderer.getWidth(title), client.textRenderer.getWidth(stats)) + 14;
-            context.fill(8, 8, 8 + w, 34, 0xA0101018);
-            context.fill(8, 8, 8 + w, 10, 0xFF00E5FF);
-            context.drawTextWithShadow(client.textRenderer, title, 14, 13, 0xFF00E5FF);
-            context.drawTextWithShadow(client.textRenderer, stats, 14, 23, 0xFFFFFFFF);
+            String stats = "FPS: " + client.getFps() + " | XYZ: " + (int) client.player.getX() + ", " + (int) client.player.getY() + ", " + (int) client.player.getZ();
+            int w = Math.max(client.font.width(title), client.font.width(stats)) + 14;
+            graphics.fill(8, 8, 8 + w, 34, 0xA0101018);
+            graphics.fill(8, 8, 8 + w, 10, 0xFF00E5FF);
+            graphics.drawString(client.font, title, 14, 13, 0xFF00E5FF, true);
+            graphics.drawString(client.font, stats, 14, 23, 0xFFFFFFFF, true);
         }
 
         // 2. KEYSTROKES (W A S D + SPACE)
         if (keystrokesEnabled) {
             int startX = 10;
             int startY = 45;
-            drawKey(context, client, "W", startX + 22, startY, 20, 20, client.options.forwardKey.isPressed());
-            drawKey(context, client, "A", startX, startY + 22, 20, 20, client.options.leftKey.isPressed());
-            drawKey(context, client, "S", startX + 22, startY + 22, 20, 20, client.options.backKey.isPressed());
-            drawKey(context, client, "D", startX + 44, startY + 22, 20, 20, client.options.rightKey.isPressed());
-            drawKey(context, client, "SPACE", startX, startY + 44, 64, 16, client.options.jumpKey.isPressed());
+            drawKey(graphics, client, "W", startX + 22, startY, 20, 20, client.options.keyUp.isDown());
+            drawKey(graphics, client, "A", startX, startY + 22, 20, 20, client.options.keyLeft.isDown());
+            drawKey(graphics, client, "S", startX + 22, startY + 22, 20, 20, client.options.keyDown.isDown());
+            drawKey(graphics, client, "D", startX + 44, startY + 22, 20, 20, client.options.keyRight.isDown());
+            drawKey(graphics, client, "SPACE", startX, startY + 44, 64, 16, client.options.keyJump.isDown());
         }
 
         // 3. TARGET HUD
         if (targetHudEnabled && lastTarget != null && lastTarget.isAlive() && (System.currentTimeMillis() - lastHitTime < 4000)) {
-            int screenW = client.getWindow().getScaledWidth();
-            int screenH = client.getWindow().getScaledHeight();
+            int screenW = client.getWindow().getGuiScaledWidth();
+            int screenH = client.getWindow().getGuiScaledHeight();
             int boxX = screenW / 2 + 15;
             int boxY = screenH / 2 + 15;
 
-            context.fill(boxX, boxY, boxX + 120, boxY + 36, 0xB012121A);
-            context.fill(boxX, boxY, boxX + 120, boxY + 2, 0xFFFF2A55);
+            graphics.fill(boxX, boxY, boxX + 120, boxY + 36, 0xB012121A);
+            graphics.fill(boxX, boxY, boxX + 120, boxY + 2, 0xFFFF2A55);
 
             String name = lastTarget.getName().getString();
             float hp = Math.max(0, lastTarget.getHealth());
             float maxHp = Math.max(1, lastTarget.getMaxHealth());
             int barWidth = (int) ((hp / maxHp) * 110);
 
-            context.drawTextWithShadow(client.textRenderer, name, boxX + 5, boxY + 6, 0xFFFFFFFF);
-            context.drawTextWithShadow(client.textRenderer, String.format("HP: %.1f", hp), boxX + 5, boxY + 17, 0xFFFF5577);
-            context.fill(boxX + 5, boxY + 28, boxX + 115, boxY + 32, 0xFF331118);
-            context.fill(boxX + 5, boxY + 28, boxX + 5 + barWidth, boxY + 32, 0xFFFF2A55);
+            graphics.drawString(client.font, name, boxX + 5, boxY + 6, 0xFFFFFFFF, true);
+            graphics.drawString(client.font, String.format("HP: %.1f", hp), boxX + 5, boxY + 17, 0xFFFF5577, true);
+            graphics.fill(boxX + 5, boxY + 28, boxX + 115, boxY + 32, 0xFF331118);
+            graphics.fill(boxX + 5, boxY + 28, boxX + 5 + barWidth, boxY + 32, 0xFFFF2A55);
         }
     }
 
-    private void drawKey(DrawContext context, MinecraftClient client, String label, int x, int y, int w, int h, boolean pressed) {
+    private void drawKey(GuiGraphics graphics, Minecraft client, String label, int x, int y, int w, int h, boolean pressed) {
         int bg = pressed ? 0xC000E5FF : 0x90101018;
         int textCol = pressed ? 0xFF000000 : 0xFFFFFFFF;
-        context.fill(x, y, x + w, y + h, bg);
-        int textX = x + (w - client.textRenderer.getWidth(label)) / 2;
+        graphics.fill(x, y, x + w, y + h, bg);
+        int textX = x + (w - client.font.width(label)) / 2;
         int textY = y + (h - 8) / 2;
-        context.drawText(client.textRenderer, label, textX, textY, textCol, !pressed);
+        graphics.drawString(client.font, label, textX, textY, textCol, !pressed);
     }
 
     public static class KairoClickGui extends Screen {
         protected KairoClickGui() {
-            super(Text.literal("KairoVisuals GUI"));
+            super(Component.literal("KairoVisuals GUI"));
         }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-            this.renderBackground(context, mouseX, mouseY, delta);
+        public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+            this.renderBackground(graphics, mouseX, mouseY, delta);
             int cx = this.width / 2 - 80;
             int cy = this.height / 2 - 70;
 
-            context.fill(cx, cy, cx + 160, cy + 145, 0xE0101018);
-            context.fill(cx, cy, cx + 160, cy + 22, 0xFF00E5FF);
-            context.drawText(this.textRenderer, "⚡ KAIRO VISUALS MENU", cx + 20, cy + 7, 0xFF000000, false);
+            graphics.fill(cx, cy, cx + 160, cy + 145, 0xE0101018);
+            graphics.fill(cx, cy, cx + 160, cy + 22, 0xFF00E5FF);
+            graphics.drawString(this.font, "⚡ KAIRO VISUALS MENU", cx + 20, cy + 7, 0xFF000000, false);
 
-            drawToggle(context, "Watermark HUD", watermarkEnabled, cx + 10, cy + 32);
-            drawToggle(context, "Keystrokes (WASD)", keystrokesEnabled, cx + 10, cy + 58);
-            drawToggle(context, "Target HUD (PvP)", targetHudEnabled, cx + 10, cy + 84);
-            drawToggle(context, "FullBright (Яркость)", fullBrightEnabled, cx + 10, cy + 110);
+            drawToggle(graphics, "Watermark HUD", watermarkEnabled, cx + 10, cy + 32);
+            drawToggle(graphics, "Keystrokes (WASD)", keystrokesEnabled, cx + 10, cy + 58);
+            drawToggle(graphics, "Target HUD (PvP)", targetHudEnabled, cx + 10, cy + 84);
+            drawToggle(graphics, "FullBright (Яркость)", fullBrightEnabled, cx + 10, cy + 110);
         }
 
-        private void drawToggle(DrawContext context, String name, boolean state, int x, int y) {
-            context.fill(x, y, x + 140, y + 20, state ? 0x5000E5FF : 0x40FFFFFF);
-            context.drawTextWithShadow(this.textRenderer, name, x + 6, y + 6, state ? 0xFF00E5FF : 0xFFCCCCCC);
-            context.drawTextWithShadow(this.textRenderer, state ? "ON" : "OFF", x + 116, y + 6, state ? 0xFF00FF88 : 0xFFFF4444);
+        private void drawToggle(GuiGraphics graphics, String name, boolean state, int x, int y) {
+            graphics.fill(x, y, x + 140, y + 20, state ? 0x5000E5FF : 0x40FFFFFF);
+            graphics.drawString(this.font, name, x + 6, y + 6, state ? 0xFF00E5FF : 0xFFCCCCCC, true);
+            graphics.drawString(this.font, state ? "ON" : "OFF", x + 116, y + 6, state ? 0xFF00FF88 : 0xFFFF4444, true);
         }
 
         @Override
@@ -152,8 +152,9 @@ public class KairoVisualsClient implements ClientModInitializer {
         }
 
         @Override
-        public boolean shouldPause() {
+        public boolean isPauseScreen() {
             return false;
         }
     }
 }
+
