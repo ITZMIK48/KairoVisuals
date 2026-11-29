@@ -14,10 +14,10 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.renderer.CoreShaders;
 import net.minecraft.network.chat.Component;
@@ -29,7 +29,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
@@ -101,11 +100,10 @@ public class KairoVisualsClient implements ClientModInitializer {
     }
 
     static {
-        // Генерируем 250 красивых звезд на небесной сфере один раз при запуске
         Random rand = new Random(42);
         for (int i = 0; i < 250; i++) {
             double theta = rand.nextDouble() * 2.0 * Math.PI;
-            double phi = rand.nextDouble() * 0.45 * Math.PI; // Верхняя полусфера
+            double phi = rand.nextDouble() * 0.45 * Math.PI;
             float dist = 95.0f;
             float sx = (float) (dist * Math.cos(phi) * Math.cos(theta));
             float sy = (float) (dist * Math.sin(phi)) + 15.0f;
@@ -207,7 +205,6 @@ public class KairoVisualsClient implements ClientModInitializer {
             poseStack.pushPose();
             Matrix4f skyMatrix = poseStack.last().pose();
 
-            // Рисуем неоновый градиентный купол вокруг игрока
             float topR = 0.05f, topG = 0.04f, topB = 0.16f, topA = 0.55f;
             float botR = r * 0.6f, botG = g * 0.6f, botB = b * 0.8f, botA = 0.35f;
 
@@ -231,13 +228,12 @@ public class KairoVisualsClient implements ClientModInitializer {
             }
             BufferUploader.drawWithShader(dome.buildOrThrow());
 
-            // Звезды для режима Neon Space
             if (skyIndex == 0) {
                 BufferBuilder starBuf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
                 for (int i = 0; i < stars.size(); i++) {
-StarPoint s = stars.get(i);
-float twinkle = 0.55f + 0.45f * (float) Math.sin((now / 450.0) + i);
-float sz = s.size;
+                    StarPoint s = stars.get(i);
+                    float twinkle = 0.55f + 0.45f * (float) Math.sin((now / 450.0) + i);
+                    float sz = s.size;
 starBuf.addVertex(skyMatrix, s.x - sz, s.y, s.z - sz).setColor(1.0f, 1.0f, 1.0f, twinkle);
 starBuf.addVertex(skyMatrix, s.x + sz, s.y, s.z - sz).setColor(r, g, b, twinkle);
 starBuf.addVertex(skyMatrix, s.x + sz, s.y, s.z + sz).setColor(1.0f, 1.0f, 1.0f, twinkle);
@@ -245,7 +241,6 @@ starBuf.addVertex(skyMatrix, s.x - sz, s.y, s.z + sz).setColor(r, g, b, twinkle)
 }
 BufferUploader.drawWithShader(starBuf.buildOrThrow());
 }
-// Волны северного сияния для режима Aurora
 if (skyIndex == 2) {
 BufferBuilder aurora = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
 for (int i = 0; i <= 40; i++) {
@@ -261,14 +256,9 @@ poseStack.popPose();
 }
 // 1. JUMP CIRCLES
 if (jumpCirclesEnabled && !circles.isEmpty()) {
-Iterator it = circles.iterator();
-while (it.hasNext()) {
-JumpCircle c = it.next();
+circles.removeIf(c -> now - c.spawnTime > 1200);
+for (JumpCircle c : circles) {
 long age = now - c.spawnTime;
-if (age > 1200) {
-it.remove();
-continue;
-}
 float progress = age / 1200.0f;
 float radius = 0.3f + progress * 1.6f;
 float alpha = 1.0f - progress;
@@ -336,7 +326,7 @@ if (client.player == null || client.options.hideGui) return;
 int accent = getThemeColor();
 int screenW = client.getWindow().getGuiScaledWidth();
 int screenH = client.getWindow().getGuiScaledHeight();
-// Мягкая цветокоррекция (сочность картинки + легкая виньетка по краям)
+// Мягкая цветокоррекция (сочность картинки)
 if (vividColorEnabled) {
 int tint = (accent & 0x00FFFFFF) | 0x0A000000;
 graphics.fill(0, 0, screenW, screenH, tint);
@@ -470,25 +460,21 @@ this.renderBackground(graphics, mouseX, mouseY, delta);
 int accent = getThemeColor();
 int cx = this.width / 2 - 190;
 int cy = this.height / 2 - 95;
-// Широкое красивое окно в 2 колонки (380x195)
 graphics.fill(cx, cy, cx + 380, cy + 195, 0xEA101018);
 graphics.fill(cx, cy, cx + 380, cy + 24, accent);
 graphics.drawString(this.font, "⚡ KAIRO VISUALS 3.0 — ПАНЕЛЬ УПРАВЛЕНИЯ", cx + 80, cy + 8, 0xFF000000, false);
-// Левая колонка: Интерфейс (HUD)
 graphics.drawString(this.font, "ИНТЕРФЕЙС (HUD)", cx + 14, cy + 32, 0xFF8892B0, true);
 drawToggle(graphics, "Watermark HUD", watermarkEnabled, cx + 12, cy + 45, 172, accent);
 drawToggle(graphics, "Keystrokes", keystrokesEnabled, cx + 12, cy + 68, 172, accent);
 drawToggle(graphics, "Target HUD", targetHudEnabled, cx + 12, cy + 91, 172, accent);
 drawToggle(graphics, "Armor HUD", armorHudEnabled, cx + 12, cy + 114, 172, accent);
 drawToggle(graphics, "PvP Crosshair", customCrosshairEnabled, cx + 12, cy + 137, 172, accent);
-// Правая колонка: 3D Косметика и Мир
 graphics.drawString(this.font, "КОСМЕТИКА И МИР", cx + 198, cy + 32, 0xFF8892B0, true);
 drawToggle(graphics, "Jump Circles", jumpCirclesEnabled, cx + 196, cy + 45, 172, accent);
 drawToggle(graphics, "China Hat (3D)", chinaHatEnabled, cx + 196, cy + 68, 172, accent);
 drawToggle(graphics, "Neon Trails", trailsEnabled, cx + 196, cy + 91, 172, accent);
 drawToggle(graphics, "Custom Sky", customSkyEnabled, cx + 196, cy + 114, 172, accent);
 drawToggle(graphics, "Vivid Colors", vividColorEnabled, cx + 196, cy + 137, 172, accent);
-// Нижняя панель выбора Темы и Неба
 graphics.fill(cx + 12, cy + 164, cx + 184, cy + 184, 0x40FFFFFF);
 graphics.drawString(this.font, "Тема: " + THEME_NAMES[themeIndex], cx + 18, cy + 170, accent, true);
 graphics.fill(cx + 196, cy + 164, cx + 368, cy + 184, 0x40FFFFFF);
@@ -503,7 +489,6 @@ graphics.drawString(this.font, state ? "ON" : "OFF", x + w - 24, y + 6, state ? 
 public boolean mouseClicked(double mouseX, double mouseY, int button) {
 int cx = this.width / 2 - 190;
 int cy = this.height / 2 - 95;
-// Левая колонка кликов
 if (mouseX >= cx + 12 && mouseX <= cx + 184) {
 if (mouseY >= cy + 45 && mouseY <= cy + 64) watermarkEnabled = !watermarkEnabled;
 if (mouseY >= cy + 68 && mouseY <= cy + 87) keystrokesEnabled = !keystrokesEnabled;
@@ -512,7 +497,6 @@ if (mouseY >= cy + 114 && mouseY <= cy + 133) armorHudEnabled = !armorHudEnabled
 if (mouseY >= cy + 137 && mouseY <= cy + 156) customCrosshairEnabled = !customCrosshairEnabled;
 if (mouseY >= cy + 164 && mouseY <= cy + 184) themeIndex = (themeIndex + 1) % THEME_NAMES.length;
 }
-// Правая колонка кликов
 if (mouseX >= cx + 196 && mouseX <= cx + 368) {
 if (mouseY >= cy + 45 && mouseY <= cy + 64) jumpCirclesEnabled = !jumpCirclesEnabled;
 if (mouseY >= cy + 68 && mouseY <= cy + 87) chinaHatEnabled = !chinaHatEnabled;
